@@ -1,0 +1,1 @@
+/* logique commune dans campus.js */
