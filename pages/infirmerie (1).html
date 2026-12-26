@@ -1,0 +1,104 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Infirmerie — Campus Santé Connecté</title><link rel="stylesheet" href="../css/style.css"><link rel="stylesheet" href="../css/dashboard.css"><link rel="stylesheet" href="../css/responsive.css"><link rel="stylesheet" href="../css/campus.css"></head>
+<body><header><div class="wrap nav"><a class="logo" href="../index.html">💙 Campus Santé Connecté</a><button id="burger" aria-label="Menu" aria-expanded="false">☰</button><nav class="menu" id="menu"><a class="l" href="../index.html">Accueil</a><a class="l" href="../index.html#themes">Thématiques</a><a class="l" href="scenarios.html">Situations</a><a class="l" href="orientation.html">Orientation</a><a class="l" href="questions.html">Questions</a><a class="l" href="ressources.html">Ressources</a><a class="l" href="quiz.html">Quiz</a><a class="l" href="dashboard.html">Tableau de bord</a></nav></div></header><main><section><div class="wrap"><h1>Questions des étudiants</h1><form id="connexion" class="card"><label>E-mail<input id="email" type="email" required style="display:block;width:100%;box-sizing:border-box;font:inherit;padding:.6rem;margin:.3rem 0 1rem"></label><label>Mot de passe<input id="mdp" type="password" required style="display:block;width:100%;box-sizing:border-box;font:inherit;padding:.6rem;margin:.3rem 0 1rem"></label><button class="btn v">Se connecter</button></form>
+<button id="sortie" class="btn o" hidden>Se déconnecter</button><div id="filtres" style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:1rem 0" hidden></div><p id="enligne" role="status" hidden></p><p id="abonnes" role="status" hidden></p><p id="etat" role="status"></p><div id="partage" class="card" hidden><p id="codeacces"></p><div id="qr" style="background:#fff;padding:12px;width:max-content;margin:auto"></div></div><div id="liste"></div><div id="zone-avis" hidden><h2>Avis des étudiants</h2><div id="avis"></div></div><div hidden></div></div></section></main><footer><div class="wrap grid"><div><h3>Campus Santé Connecté</h3><p>Information, prévention et orientation en santé pour les étudiants. Les questions sont enregistrées sans nom et lues par l’infirmerie. Ne donnez aucun détail permettant de vous reconnaître.</p></div><div><h3>Liens rapides</h3><a href="scenarios.html">Situations</a><br><a href="orientation.html">Orientation</a><br><a href="questions.html">Questions</a><br><a href="ressources.html">Ressources</a><br><a href="quiz.html">Quiz</a><br><a href="dashboard.html">Tableau de bord</a><br><a href="aide.html">J'ai besoin d'aide</a><br><a href="planification.html">Planification familiale</a><br><a href="prevention.html">Prévention et addictions</a></div></div>
+<div class="wrap"></div></footer>
+<script src="../js/config.js"></script><script src="../js/navigation.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="../js/supabase-config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const get = id => document.getElementById(id);
+const make = (tag, texte) => Object.assign(document.createElement(tag), { textContent: texte });
+let questions = [], filtre = 'recues';
+const vues = {
+  recues: ['📥', 'Reçues', q => true],
+  traiter: ['⏳', 'À traiter', q => !q.reponse],
+  urgences: ['🚨', 'Urgences', q => q.urgent && !q.reponse],
+  repondues: ['✅', 'Répondues', q => !!q.reponse]
+};
+async function modifier(q, valeurs, bouton) {
+  const r = await sbClient.from('questions').update(valeurs).eq('id', q.id);
+  if (r.error) { bouton.textContent = 'Échec, réessayer'; return; }
+  Object.assign(q, valeurs); afficher();
+}
+function carte(q) {
+  const a = make('article', ''), t = make('textarea', q.reponse || ''), b = make('button', 'Enregistrer la réponse');
+  const u = make('button', q.urgent ? 'Retirer l’urgence' : '🚨 Marquer urgente');
+  a.className = 'card'; a.style.margin = '1rem 0'; if (q.urgent) a.style.borderLeft = '6px solid #c0392b';
+  t.rows = 4; t.maxLength = 3000; t.style.cssText = 'display:block;width:100%;box-sizing:border-box;font:inherit;margin-bottom:.5rem';
+  b.className = 'btn v'; u.className = 'btn o';
+  b.onclick = () => modifier(q, { reponse: t.value.trim() || null }, b);
+  u.onclick = () => modifier(q, { urgent: !q.urgent }, u);
+  a.append(make('strong', q.theme + ' (' + new Date(q.created_at).toLocaleDateString('fr-FR') + ')'), make('p', q.question), t, b, document.createTextNode(' '), u);
+  const x = make('button', '🗑️ Supprimer');
+  x.className = 'btn red'; x.style.marginTop = '.5rem';
+  x.onclick = async () => {
+    if (!window.confirm('Supprimer définitivement cette question ?')) return;
+    const { data, error } = await sbClient.from('questions').delete().eq('id', q.id).select('id');
+    if (error || !data.length) { x.textContent = 'Suppression impossible'; return; }
+    questions = questions.filter(autre => autre !== q); afficher();
+  };
+  a.append(document.createElement('br'), x);
+  return a;
+}
+function afficher() {
+  get('filtres').hidden = false;
+  get('filtres').replaceChildren(...Object.entries(vues).map(([cle, [icone, nom, test]]) => {
+    const b = make('button', icone + ' ' + nom + ' : ' + questions.filter(test).length);
+    b.className = cle === filtre ? 'btn v' : 'btn o';
+    b.onclick = () => { filtre = cle; afficher(); };
+    return b;
+  }));
+  const liste = questions.filter(vues[filtre][2]);
+  get('etat').textContent = liste.length ? '' : 'Aucune question dans cette liste.';
+  get('liste').replaceChildren(...liste.map(carte));
+}
+async function montrerCode() {
+  const { data } = await sbClient.from('acces').select('code').maybeSingle();
+  if (!data) return;
+  get('partage').hidden = false;
+  get('codeacces').textContent = 'Code à donner aux étudiants : ' + data.code;
+  get('qr').replaceChildren();
+  new QRCode(get('qr'), { text: new URL('../index.html#acces=' + data.code, location.href).href, width: 220, height: 220 });
+}
+async function charger() {
+  const { data, error } = await sbClient.from('questions').select('*').order('created_at', { ascending: false });
+  if (error) { get('etat').textContent = 'Chargement impossible.'; return; }
+  questions = data; afficher(); montrerCode();
+}
+let canal;
+function suivre() {
+  if (canal) return;
+  canal = sbClient.channel('visiteurs');
+  canal.on('presence', { event: 'sync' }, () => {
+    get('enligne').hidden = false;
+    get('enligne').textContent = '👥 En ligne maintenant : ' + Object.keys(canal.presenceState()).length;
+  }).subscribe();
+}
+async function chargerAvis() {
+  const { data, error } = await sbClient.from('avis').select('*').order('created_at', { ascending: false });
+  if (error) return;
+  get('zone-avis').hidden = false;
+  get('avis').replaceChildren(...data.map(v => {
+    const a = make('article', ''), p = make('button', v.visible ? 'Masquer' : 'Publier'), x = make('button', 'Supprimer');
+    a.className = 'card'; a.style.margin = '.5rem 0'; p.className = 'btn v'; x.className = 'btn red';
+    p.onclick = async () => { await sbClient.from('avis').update({ visible: !v.visible }).eq('id', v.id); chargerAvis(); };
+    x.onclick = async () => { if (window.confirm('Supprimer cet avis ?')) { await sbClient.from('avis').delete().eq('id', v.id); chargerAvis(); } };
+    a.append(make('p', '★'.repeat(v.note) + ' — ' + (v.commentaire || 'sans commentaire')), p, document.createTextNode(' '), x);
+    return a;
+  }));
+}
+async function compterAbonnes() {
+  const { count, error } = await sbClient.from('abonnes').select('*', { count: 'exact', head: true });
+  if (error) return;
+  get('abonnes').hidden = false;
+  get('abonnes').textContent = '🔔 Abonnés : ' + count;
+}
+const ouvrir = () => { compterAbonnes(); suivre(); chargerAvis(); get('connexion').hidden = true; get('connexion').style.display = 'none'; get('sortie').hidden = false; charger(); };
+get('connexion').addEventListener('submit', async e => {
+  e.preventDefault();
+  const { error } = await sbClient.auth.signInWithPassword({ email: get('email').value, password: get('mdp').value });
+  if (error) get('etat').textContent = 'E-mail ou mot de passe incorrect.'; else ouvrir();
+});
+get('sortie').onclick = async () => { await sbClient.auth.signOut(); location.reload(); };
+sbClient.auth.getSession().then(({ data }) => { if (data.session) ouvrir(); });
+</script></body></html>
